@@ -423,7 +423,7 @@ def train(args: Any) -> Dict[str, Any]:
                 "network_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "freq_bands": getattr(encoder_pts, "freq_bands", None),
-                "args": vars(args),
+                "args": vars(args) if hasattr(args, "__dict__") else args,
                 "hwf": (int(H), int(W), float(focal)),
             }
             if model_fine is not None:
