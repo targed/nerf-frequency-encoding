@@ -1,5 +1,7 @@
 import argparse
 from typing import Tuple
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -65,7 +67,7 @@ def inverse_transform_sample(
     cdf[-1] = 1.0
 
     # Quantiles spaced uniformly across (0, 1)
-    quantiles = np.linspace(0.05, 0.95, num_samples)
+    quantiles = (np.arange(num_samples, dtype=np.float64) + 0.5) / float(num_samples)
     sampled_freqs = np.interp(quantiles, cdf, freqs)
     return sampled_freqs
 

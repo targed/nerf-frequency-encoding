@@ -86,7 +86,7 @@ Project/nerf-frequency-encoding/
 ## 3. Math Seam Guide (For Research & Teammate Extensions)
 
 The mathematical seam for computing and experimenting with carrier frequencies is isolated in:
-📂 **[`src/frequency_analysis.py`](file:///home/targed/Documents/Code/CS%205404/Project/nerf-frequency-encoding/src/frequency_analysis.py)**
+📂 **[`src/frequency_analysis.py`](src/frequency_analysis.py)**
 
 ### Current Empirical Sampling Pipeline
 1. **Grayscale Conversion**:

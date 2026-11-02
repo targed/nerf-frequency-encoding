@@ -144,9 +144,9 @@ def sample_pdf(
     above = torch.clamp(inds, max=cdf.shape[-1] - 1)
     inds_g = torch.stack([below, above], dim=-1)
 
-    matched_shape = [inds_g.shape[0], inds_g.shape[1], cdf.shape[-1]]
-    cdf_g = torch.gather(cdf.unsqueeze(1).expand(matched_shape), 2, inds_g)
-    bins_g = torch.gather(bins.unsqueeze(1).expand(matched_shape), 2, inds_g)
+    matched_shape = list(inds_g.shape[:-1]) + [cdf.shape[-1]]
+    cdf_g = torch.gather(cdf.unsqueeze(-2).expand(matched_shape), -1, inds_g)
+    bins_g = torch.gather(bins.unsqueeze(-2).expand(matched_shape), -1, inds_g)
 
     denom = cdf_g[..., 1] - cdf_g[..., 0]
     denom = torch.where(denom < 1e-5, torch.ones_like(denom), denom)
@@ -311,9 +311,11 @@ def render_rays(
         outputs["acc0"] = acc_map.reshape(*orig_shape) if len(orig_shape) > 1 else acc_map
 
         # Sample additional points from coarse weights PDF
+        if weights.shape[-1] <= 2:
+            raise ValueError("Hierarchical fine sampling requires n_samples > 2")
         z_vals_mid = 0.5 * (z_vals[..., 1:] + z_vals[..., :-1])
-        w = weights[..., 1:-1] if weights.shape[-1] > 2 else weights
-        b = z_vals_mid if weights.shape[-1] > 2 else z_vals
+        w = weights[..., 1:-1]
+        b = z_vals_mid
 
         z_samples = sample_pdf(b, w, n_importance, det=(perturb == 0.0))
         z_samples = z_samples.detach()

@@ -1,6 +1,6 @@
 """Neural Radiance Field (NeRF) MLP architecture."""
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 import torch
 import torch.nn as nn
 
@@ -21,7 +21,7 @@ class NeRF(nn.Module):
         d_dir: int = 27,
         net_depth: int = 8,
         net_width: int = 256,
-        skips: List[int] = [4],
+        skips: Optional[List[int]] = None,
     ) -> None:
         """Initializes the NeRF MLP.
 
@@ -37,14 +37,14 @@ class NeRF(nn.Module):
         self.d_dir = d_dir
         self.net_depth = net_depth
         self.net_width = net_width
-        self.skips = skips
+        self.skips = list(skips) if skips is not None else [4]
 
         # Coordinate processing layers
         self.pts_linears = nn.ModuleList(
             [nn.Linear(d_input, net_width)]
             + [
                 nn.Linear(net_width + d_input, net_width)
-                if i in skips
+                if i in self.skips
                 else nn.Linear(net_width, net_width)
                 for i in range(net_depth - 1)
             ]
