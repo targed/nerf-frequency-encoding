@@ -15,3 +15,5 @@ checkpoints/
 *.pth
 outputs/
 .pytest_cache/
+data/nerf_synthetic/
+*.zip
