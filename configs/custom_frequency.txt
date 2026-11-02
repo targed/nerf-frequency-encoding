@@ -1,0 +1,11 @@
+expname = lego_adaptive_fft
+basedir = ./logs
+datadir = ./data/tiny_lego
+encoding_type = empirical
+num_freqs = 10
+netdepth = 8
+netwidth = 256
+batch_size = 1024
+lrate = 5e-4
+n_samples = 64
+n_iters = 1000
