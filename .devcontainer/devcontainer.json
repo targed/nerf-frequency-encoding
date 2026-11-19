@@ -1,0 +1,25 @@
+{
+  "name": "NeRF Frequency Encoding (CUDA 12.4)",
+  "image": "pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime",
+  "runArgs": [
+    "--gpus", "all",
+    "--ipc=host"
+  ],
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/conda/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": [
+          "tests"
+        ]
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance"
+      ]
+    }
+  },
+  "postCreateCommand": "pip install --no-cache-dir -r requirements.txt",
+  "remoteUser": "root"
+}
