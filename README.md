@@ -47,6 +47,8 @@ By analyzing the **empirical 2D Fourier power spectral density (PSD)** of the in
 
 ```text
 Project/nerf-frequency-encoding/
+├── .devcontainer/
+│   └── devcontainer.json         # VS Code Dev Container config (PyTorch + CUDA 12.4)
 ├── configs/
 │   ├── default.txt               # Baseline: dyadic geometric frequency bands (2^0 .. 2^9)
 │   └── custom_frequency.txt      # Adaptive: empirical FFT frequency sampling
@@ -69,7 +71,8 @@ Project/nerf-frequency-encoding/
 ├── push_to_github.sh             # GitHub CLI repo creation & push automation script
 ├── pytest.ini                    # Pytest configuration
 ├── requirements.txt              # Production and testing dependencies
-├── setup_env.sh                  # Virtual environment bootstrap script
+├── setup_env.ps1                 # Windows PowerShell environment bootstrap script
+├── setup_env.sh                  # Linux / macOS environment bootstrap script
 └── train.py                      # Main training pipeline with ConfigArgParse
 ```
 
@@ -134,15 +137,32 @@ To test a new mathematical strategy (e.g., peak spectral selection, wavelet sub-
 
 ## 4. Setup and Environment
 
-### Prerequisites
-- Linux / macOS
-- Python 3.10+ (Python 3.12 recommended; system Python 3.14 lacks PyTorch wheels and will automatically route through pyenv Python 3.12)
-- NVIDIA GPU recommended, but CPU fallback is fully supported out of the box.
+This repository supports four cross-platform development workflows:
+- **Option A (Recommended for VS Code)**: VS Code Dev Container (works across Windows, Linux, macOS)
+- **Option B (Linux / macOS)**: Native virtual environment via `./setup_env.sh`
+- **Option C (Windows PowerShell)**: Native virtual environment via `.\setup_env.ps1`
+- **Option D (Windows WSL 2)**: Linux terminal inside Windows via `./setup_env.sh`
 
-### One-Command Setup
+---
+
+### Option A: VS Code Dev Container (Recommended for Teams)
+
+The repository includes a ready-to-use Dev Container configuration (`.devcontainer/devcontainer.json`) based on the official `pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime` container image. It provides identical environments and full NVIDIA GPU passthrough across Windows and Linux.
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ensure WSL 2 backend is selected on Windows).
+2. Install the **Dev Containers** extension in VS Code (`ms-vscode-remote.remote-containers`).
+3. Open this repository folder in VS Code.
+4. When prompted, click **Reopen in Container** (or press `Ctrl+Shift+P` / `Cmd+Shift+P` and select `Dev Containers: Reopen in Container`).
+5. VS Code will pull the PyTorch CUDA image and configure Python, Pytest, and dependencies automatically. You are ready to develop and run tests!
+
+---
+
+### Option B: Linux & macOS Native Setup
+
 Run the automated environment setup script:
 ```bash
 ./setup_env.sh
+source .venv-nerf/bin/activate
 ```
 This script will:
 1. Verify system Python and configure Python 3.12 if required.
@@ -151,10 +171,45 @@ This script will:
 4. Install all dependencies from `requirements.txt`.
 5. Verify GPU/CPU compute capability.
 
-### Activate Virtual Environment
-```bash
-source .venv-nerf/bin/activate
-```
+---
+
+### Option C: Native Windows Setup (PowerShell)
+
+For Windows teammates who prefer running directly on Windows without Docker:
+
+1. Open PowerShell in the repository directory.
+2. If PowerShell script execution is restricted on your system, enable it for your user account:
+   ```powershell
+   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+   ```
+3. Run the automated Windows setup script:
+   ```powershell
+   .\setup_env.ps1
+   ```
+4. Activate the virtual environment:
+   ```powershell
+   .\.venv-nerf\Scripts\Activate.ps1
+   ```
+5. Run tests to verify the installation:
+   ```powershell
+   pytest tests/ -v
+   ```
+
+---
+
+### Option D: Windows Subsystem for Linux (WSL 2)
+
+If your teammate has WSL 2 installed on Windows:
+1. Open your WSL Ubuntu terminal.
+2. Navigate to your workspace and run:
+   ```bash
+   ./setup_env.sh
+   source .venv-nerf/bin/activate
+   pytest tests/ -v
+   ```
+WSL 2 provides direct access to the Windows NVIDIA driver and GPU acceleration.
+
+---
 
 > [!NOTE]
 > If running on an NVIDIA GPU with a newer compute architecture (such as RTX 50-series / `sm_120`), the codebase automatically detects compute capability compatibility at runtime and safely falls back to CPU to prevent CUDA runtime crashes.
