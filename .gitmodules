@@ -1,0 +1,3 @@
+[submodule "external/original-nerf"]
+	path = external/original-nerf
+	url = https://github.com/bmild/nerf.git
