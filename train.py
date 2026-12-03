@@ -3,8 +3,11 @@
 Supports standard dyadic positional encoding and empirical Fourier frequency sampling.
 """
 
+import json
 import os
+import random
 import sys
+import time
 from typing import Any, Callable, Dict, Optional, Tuple, Union
 
 import configargparse
@@ -127,8 +130,8 @@ def build_arg_parser() -> configargparse.ArgumentParser:
         "--encoding_type",
         type=str,
         default="dyadic",
-        choices=["dyadic", "empirical", "fft_empirical"],
-        help="Frequency encoding mode ('dyadic' baseline or 'empirical'/'fft_empirical')",
+        choices=["dyadic", "empirical", "fft_empirical", "fft_unscaled"],
+        help="Frequency encoding mode ('dyadic', 'empirical'/'fft_empirical', or 'fft_unscaled')",
     )
     parser.add_argument(
         "--num_freqs", type=int, default=10, help="Number of frequency bands for 3D coordinates"
@@ -154,6 +157,12 @@ def build_arg_parser() -> configargparse.ArgumentParser:
     )
     parser.add_argument(
         "--i_weights", type=int, default=1000, help="Checkpoint saving frequency"
+    )
+    parser.add_argument(
+        "--i_val", type=int, default=500, help="Validation PSNR evaluation frequency"
+    )
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Random seed for reproducibility"
     )
     parser.add_argument(
         "--device", type=str, default="auto", help="Compute device ('auto', 'cpu', 'cuda')"
@@ -254,8 +263,15 @@ def train(args: Any) -> Dict[str, Any]:
     Returns:
         Dictionary containing trained models, encoders, and final metrics.
     """
+    seed = getattr(args, "seed", 42)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
     device = get_device(getattr(args, "device", "auto"))
-    print(f"[INIT] Using execution device: {device}")
+    print(f"[INIT] Using execution device: {device} (seed={seed})")
 
     # Create experiment output directory
     exp_dir = os.path.join(args.basedir, args.expname)
@@ -282,11 +298,12 @@ def train(args: Any) -> Dict[str, Any]:
     poses_t = torch.as_tensor(poses, dtype=torch.float32)
 
     # Compute or select frequency carriers
-    freq_method = (
-        "fft_empirical"
-        if args.encoding_type in ("empirical", "fft_empirical")
-        else "dyadic"
-    )
+    if args.encoding_type in ("empirical", "fft_empirical"):
+        freq_method = "fft_empirical"
+    elif args.encoding_type == "fft_unscaled":
+        freq_method = "fft_unscaled"
+    else:
+        freq_method = "dyadic"
     print(f"[ENCODING] Computing carrier frequencies via method='{freq_method}' (num_freqs={args.num_freqs})...")
     freq_bands = compute_scene_frequencies(
         images_t[i_train], num_freqs=args.num_freqs, method=freq_method
@@ -365,6 +382,45 @@ def train(args: Any) -> Dict[str, Any]:
     print(f"[TRAIN] Starting training for {args.n_iters} iterations (batch_size={args.batch_size})...")
     final_loss = 0.0
     final_psnr = 0.0
+    t_train_start = time.time()
+    train_history = []
+    val_history = []
+    i_val_freq = getattr(args, "i_val", 500)
+    history_path = os.path.join(exp_dir, "history.json")
+
+    def _eval_single_val() -> float:
+        if len(i_val) == 0:
+            return float("nan")
+        val_idx = int(i_val[0])
+        ro_val, rd_val = get_rays(H, W, focal, poses_t[val_idx])
+        ro_flat = ro_val.reshape(-1, 3)
+        rd_flat = rd_val.reshape(-1, 3)
+        gt_val = images_t[val_idx].to(device)
+        rgb_chunks = []
+        with torch.no_grad():
+            for c_start in range(0, ro_flat.shape[0], args.chunk):
+                ret_val = render_rays(
+                    ray_batch=(
+                        ro_flat[c_start : c_start + args.chunk].to(device),
+                        rd_flat[c_start : c_start + args.chunk].to(device),
+                    ),
+                    network=model,
+                    network_fine=model_fine,
+                    n_samples=args.n_samples,
+                    n_importance=args.n_importance,
+                    near=args.near,
+                    far=args.far,
+                    perturb=0.0,
+                    raw_noise_std=0.0,
+                    white_bkgd=args.white_bkgd,
+                    encoder_pts=encoder_pts,
+                    encoder_views=encoder_views,
+                    chunk=args.chunk,
+                )
+                rgb_chunks.append(ret_val["rgb_map"])
+        pred_val = torch.cat(rgb_chunks, dim=0).reshape(H, W, 3)
+        mse_val = torch.mean((pred_val - gt_val) ** 2)
+        return float((-10.0 * torch.log10(torch.clamp(mse_val, min=1e-10))).item())
 
     for step in range(start_step + 1, args.n_iters + 1):
         # Exponential learning rate decay
@@ -407,14 +463,32 @@ def train(args: Any) -> Dict[str, Any]:
 
         final_loss = loss.item()
         final_psnr = psnr.item()
+        elapsed_s = time.time() - t_train_start
 
         # Console logging
         if step % args.i_print == 0 or step == 1 or step == args.n_iters:
+            train_history.append({
+                "step": step,
+                "elapsed_s": elapsed_s,
+                "loss": final_loss,
+                "psnr": final_psnr,
+                "lr": new_lrate,
+            })
             print(
                 f"[TRAIN] Iter {step:05d}/{args.n_iters:05d} | "
-                f"Loss: {loss.item():.6f} | PSNR: {psnr.item():.2f} dB | "
-                f"LR: {new_lrate:.2e}"
+                f"Loss: {final_loss:.6f} | PSNR: {final_psnr:.2f} dB | "
+                f"LR: {new_lrate:.2e} | t={elapsed_s:.1f}s"
             )
+
+        # Validation evaluation
+        if i_val_freq > 0 and (step % i_val_freq == 0 or step == 1 or step == args.n_iters):
+            val_psnr = _eval_single_val()
+            val_history.append({
+                "step": step,
+                "elapsed_s": time.time() - t_train_start,
+                "val_psnr": val_psnr,
+            })
+            print(f"[VAL]   Iter {step:05d}/{args.n_iters:05d} | Val PSNR: {val_psnr:.2f} dB")
 
         # Checkpoint saving
         if step % args.i_weights == 0 or step == args.n_iters:
@@ -433,6 +507,20 @@ def train(args: Any) -> Dict[str, Any]:
             torch.save(ckpt_data, step_ckpt)
             latest_ckpt = os.path.join(exp_dir, "checkpoint.tar")
             torch.save(ckpt_data, latest_ckpt)
+            with open(history_path, "w", encoding="utf-8") as hf:
+                json.dump(
+                    {
+                        "expname": args.expname,
+                        "encoding_type": args.encoding_type,
+                        "freq_method": freq_method,
+                        "freq_bands": freq_bands.tolist(),
+                        "seed": seed,
+                        "train": train_history,
+                        "val": val_history,
+                    },
+                    hf,
+                    indent=2,
+                )
             print(f"[CKPT] Saved checkpoint to {step_ckpt}")
 
     print("[TRAIN] Training complete.")
@@ -443,6 +531,7 @@ def train(args: Any) -> Dict[str, Any]:
         "encoder_views": encoder_views,
         "final_loss": final_loss,
         "final_psnr": final_psnr,
+        "history_path": history_path,
     }
 
 

@@ -6,8 +6,10 @@ import pytest
 import torch
 
 from src.frequency_analysis import (
+    compute_radial_frequencies,
     compute_scene_frequencies,
     inverse_transform_sample,
+    low_pass_filter,
     radial_profile,
 )
 
@@ -115,3 +117,23 @@ def test_cli_diagnostic(tmp_path):
     assert result.returncode == 0
     assert output_plot.exists()
     assert output_plot.stat().st_size > 0
+
+
+def test_compute_frequencies_fft_unscaled():
+    torch.manual_seed(0)
+    mock_images = torch.rand(3, 100, 100, 3)
+    freqs = compute_scene_frequencies(mock_images, num_freqs=10, method="fft_unscaled")
+    assert freqs.shape == (10,)
+    assert (freqs >= 1.0).all()
+    assert freqs.max() <= 75.0
+    assert (torch.diff(freqs) >= 0).all()
+
+
+def test_low_pass_filter_attenuates_high_freq():
+    torch.manual_seed(1)
+    imgs = torch.rand(2, 64, 64, 3)
+    filtered = low_pass_filter(imgs, sigma=5.0)
+    assert filtered.shape == imgs.shape
+    _, raw_prof = compute_radial_frequencies(imgs)
+    _, filt_prof = compute_radial_frequencies(filtered)
+    assert filt_prof[-1] < raw_prof[-1]

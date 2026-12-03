@@ -83,18 +83,61 @@ def compute_ssim(
     return float(ssim_map.mean().item())
 
 
+def compute_lpips(
+    img1: Union[torch.Tensor, np.ndarray],
+    img2: Union[torch.Tensor, np.ndarray],
+    lpips_fn: Any = None,
+) -> float:
+    """Computes Learned Perceptual Image Patch Similarity (LPIPS) using AlexNet.
+
+    Args:
+        img1: First image of shape (H, W, C) in [0, 1].
+        img2: Second image of shape matching img1 in [0, 1].
+        lpips_fn: Optional pre-initialized lpips.LPIPS callable.
+
+    Returns:
+        Scalar LPIPS perceptual distance (lower is better).
+    """
+    if lpips_fn is None:
+        import lpips
+
+        lpips_fn = lpips.LPIPS(net="alex")
+
+    dev = next(lpips_fn.parameters()).device
+    t1 = torch.as_tensor(img1, dtype=torch.float32, device=dev)
+    t2 = torch.as_tensor(img2, dtype=torch.float32, device=dev)
+
+    if t1.ndim == 3:
+        t1 = t1[..., :3].permute(2, 0, 1).unsqueeze(0)
+        t2 = t2[..., :3].permute(2, 0, 1).unsqueeze(0)
+
+    if t1.shape[-2] < 32 or t1.shape[-1] < 32:
+        target_size = (max(32, t1.shape[-2]), max(32, t1.shape[-1]))
+        t1 = F.interpolate(t1, size=target_size, mode="bilinear", align_corners=False)
+        t2 = F.interpolate(t2, size=target_size, mode="bilinear", align_corners=False)
+
+    # Scale from [0, 1] to [-1, 1] as required by lpips
+    t1_norm = t1 * 2.0 - 1.0
+    t2_norm = t2 * 2.0 - 1.0
+    with torch.no_grad():
+        val = lpips_fn(t1_norm, t2_norm)
+    return float(val.mean().item())
+
+
 def compute_metrics(
     img_pred: Union[torch.Tensor, np.ndarray],
     img_gt: Union[torch.Tensor, np.ndarray],
+    lpips_fn: Any = None,
 ) -> Dict[str, float]:
-    """Computes MSE, PSNR, and SSIM between predicted and ground truth images.
+    """Computes MSE, PSNR, SSIM, and optionally LPIPS between predicted and ground truth images.
 
     Args:
         img_pred: Predicted image in range [0, 1].
         img_gt: Ground truth image in range [0, 1].
+        lpips_fn: Optional pre-initialized lpips.LPIPS callable.
 
     Returns:
-        Dictionary containing 'mse', 'psnr', and 'ssim'.
+        Dictionary containing 'mse', 'psnr', 'ssim', and optionally 'lpips'.
     """
     t_pred = torch.as_tensor(img_pred, dtype=torch.float32)
     t_gt = torch.as_tensor(img_gt, dtype=torch.float32)
@@ -103,11 +146,14 @@ def compute_metrics(
     psnr = float(-10.0 * np.log10(max(mse, 1e-10)))
     ssim = compute_ssim(t_pred, t_gt)
 
-    return {
+    out = {
         "mse": mse,
         "psnr": psnr,
         "ssim": ssim,
     }
+    if lpips_fn is not None:
+        out["lpips"] = compute_lpips(t_pred, t_gt, lpips_fn=lpips_fn)
+    return out
 
 
 def render_eval_image(
@@ -302,9 +348,19 @@ def evaluate(
     if output_dir is not None:
         os.makedirs(output_dir, exist_ok=True)
 
+    lpips_fn = None
+    try:
+        import lpips
+
+        lpips_fn = lpips.LPIPS(net="alex").cpu()
+        lpips_fn.eval()
+    except ImportError:
+        print("[EVAL] Warning: lpips package not installed; skipping LPIPS calculation.")
+
     metrics_per_img: List[Dict[str, Any]] = []
     psnrs: List[float] = []
     ssims: List[float] = []
+    lpipss: List[float] = []
 
     for idx, frame_idx in enumerate(eval_indices):
         c2w = poses_t[frame_idx]
@@ -329,15 +385,18 @@ def evaluate(
         )
 
         pred_rgb = render_res["rgb_map"]
-        metrics = compute_metrics(pred_rgb, gt_img)
+        metrics = compute_metrics(pred_rgb, gt_img, lpips_fn=lpips_fn)
         metrics["frame_idx"] = int(frame_idx)
         metrics_per_img.append(metrics)
         psnrs.append(metrics["psnr"])
         ssims.append(metrics["ssim"])
+        if "lpips" in metrics:
+            lpipss.append(metrics["lpips"])
 
+        lpips_msg = f" | LPIPS: {metrics['lpips']:.4f}" if "lpips" in metrics else ""
         print(
             f"Frame {idx+1}/{len(eval_indices)} (index {frame_idx}) | "
-            f"PSNR: {metrics['psnr']:.2f} dB | SSIM: {metrics['ssim']:.4f}"
+            f"PSNR: {metrics['psnr']:.2f} dB | SSIM: {metrics['ssim']:.4f}{lpips_msg}"
         )
 
         if output_dir is not None:
@@ -349,10 +408,12 @@ def evaluate(
 
     mean_psnr = float(np.mean(psnrs)) if len(psnrs) > 0 else 0.0
     mean_ssim = float(np.mean(ssims)) if len(ssims) > 0 else 0.0
+    mean_lpips = float(np.mean(lpipss)) if len(lpipss) > 0 else None
 
     summary = {
         "mean_psnr": mean_psnr,
         "mean_ssim": mean_ssim,
+        "mean_lpips": mean_lpips,
         "num_images": len(eval_indices),
         "split": split,
         "checkpoint": checkpoint_path,
@@ -361,8 +422,10 @@ def evaluate(
 
     print("========================================")
     print(f"Evaluation Results on '{split}' split ({len(eval_indices)} views):")
-    print(f"Mean PSNR: {mean_psnr:.2f} dB")
-    print(f"Mean SSIM: {mean_ssim:.4f}")
+    print(f"Mean PSNR:  {mean_psnr:.2f} dB")
+    print(f"Mean SSIM:  {mean_ssim:.4f}")
+    if mean_lpips is not None:
+        print(f"Mean LPIPS: {mean_lpips:.4f}")
     print("========================================")
 
     if output_dir is not None:

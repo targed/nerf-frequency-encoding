@@ -8,3 +8,4 @@ imageio-ffmpeg>=0.5.1
 tqdm>=4.66.0
 pytest>=8.0.0
 configargparse>=1.7
+lpips>=0.1.4

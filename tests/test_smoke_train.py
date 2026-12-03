@@ -159,6 +159,8 @@ def test_end_to_end_train_and_evaluate(tmp_path):
 
     assert "mean_psnr" in eval_res
     assert "mean_ssim" in eval_res
+    assert "mean_lpips" in eval_res
+    assert (tmp_path / "e2e_smoke" / "history.json").exists()
     assert eval_res["num_images"] > 0
     assert (render_out / "metrics.json").exists()
     with open(render_out / "metrics.json", "r", encoding="utf-8") as f:
