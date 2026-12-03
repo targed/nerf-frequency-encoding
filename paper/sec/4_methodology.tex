@@ -1,0 +1,33 @@
+\section{Methodology}
+\label{sec:Methodology}
+
+\subsection{Reproducing the Original NeRF Implementation}
+Before testing adaptive frequency encodings in our modern PyTorch codebase, we cloned and executed the official TensorFlow 1.15 NeRF implementation (\texttt{bmild/nerf}) \cite{bmild2020repo,mildenhall2020nerfrepresentingscenesneural} to establish a working baseline. The upstream repository's \texttt{environment.yml} pins \texttt{python=3.7}, \texttt{tensorflow-gpu==1.15}, and \texttt{cudatoolkit=10.0}. Those legacy binaries are incompatible with modern Python 3.12 toolchains and current NVIDIA Blackwell GPUs (such as our workstation's RTX 5070 Ti with compute capability \texttt{sm\_120}). To run the unmodified \texttt{run\_nerf.py} coarse-to-fine renderer cleanly, we executed it inside an isolated \texttt{tensorflow/tensorflow:1.15.5-py3} Docker container on CPU using the authors' official 200,000-step \texttt{lego\_example} checkpoint (\texttt{model\_200000.npy} and \texttt{model\_fine\_200000.npy}) and a holdout camera pose from \texttt{tiny\_nerf\_data.npz}.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/original_nerf_demo_output.png}
+    \caption{Reproduction of the official \texttt{bmild/nerf} coarse-to-fine renderer (\texttt{step 200001}) on a holdout Lego view ($200\times 200$ RGB render and predicted disparity map) executed inside a TensorFlow 1.15.5 container.}
+    \label{fig:original_nerf_demo}
+\end{figure}
+
+Rendering a single holdout frame required 7.85\,s at $100\times 100$ resolution and 26.96\,s at $200\times 200$ on CPU (Fig.~\ref{fig:original_nerf_demo}). Reproducing the original repository confirmed both the sharp Lego stud reconstruction achieved by hierarchical volumetric rendering and the practical need for a modern PyTorch implementation compatible with current CUDA hardware for controlled ablation studies. Note that when evaluating the $100\times 100$ render against the black-background \texttt{tiny\_nerf\_data.npz} reference image (16.03\,dB PSNR), background alpha halos appear because the official \texttt{lego\_example} checkpoint was trained with \texttt{white\_bkgd=True}.
+
+\subsection{Empirical Fourier Frequency Selection}
+Canonical NeRF maps coordinates via Eq.~(\ref{eq:posenc}) using fixed dyadic multipliers $\omega_k = 2^k$ ($k=0,\dots,L-1$) \cite{tancik2020fourierfeaturesletnetworks,mildenhall2020nerfrepresentingscenesneural}. To align these carriers with the empirical frequency content of a scene, we compute a scene-specific frequency vector $\boldsymbol{\omega} \in \mathbb{R}^L$ from the training images using the following pipeline in \texttt{src/frequency\_analysis.py}:
+\begin{enumerate}
+    \item Each $H\times W$ training image is converted to luminance grayscale and transformed via centered 2D FFT, yielding magnitude spectrum $|F(u,v)|$.
+    \item Magnitudes are averaged across all $N$ training views and radially binned by integer pixel radius $r = \lfloor \sqrt{u^2 + v^2} \rfloor$ to obtain the mean radial spectrum $\bar{M}(r)$, excluding the DC component ($r=0$).
+    \item The radial spectrum is normalized into a probability mass function and accumulated into an empirical cumulative distribution function (CDF) $C(r)$.
+    \item $L$ frequency values are drawn at uniform quantiles $q_k = (k + 0.5)/L$ via piecewise-linear inverse transform sampling $r_k = C^{-1}(q_k)$.
+\end{enumerate}
+
+To isolate both the shape of the sampled distribution and the effect of coordinate frequency scale, we compare three positional encoding configurations in a controlled ablation with $L=10$ spatial bands and $L_d=4$ view bands:
+\begin{itemize}
+    \item \textbf{Dyadic Baseline (\texttt{dyadic}):} Standard $\omega_k = 2^k \in [1, 512]$.
+    \item \textbf{Empirical FFT Scaled (\texttt{fft\_empirical}):} Inverse-sampled radial carriers $r_k$ linearly rescaled to match the full canonical NeRF bandwidth $[1, 2^{L-1}] = [1, 512]$.
+    \item \textbf{Empirical FFT Unscaled (\texttt{fft\_unscaled}):} Raw inverse-sampled pixel radial bins $r_k$ used directly without range normalization.
+\end{itemize}
+
+\subsection{Evaluation Metrics and Statistical Testing}
+All models are implemented in PyTorch (\texttt{src/model.py}, \texttt{src/rendering.py}, \texttt{train.py}) and trained from an identical random seed (\texttt{seed=42}) using Adam ($\text{lr}=5\times 10^{-4}$ with exponential decay), batch size 1024 rays, $N_c=64$ coarse samples, $N_f=64$ fine importance samples per ray, and density regularization noise (\texttt{raw\_noise\_std=1.0}, matching \texttt{bmild/nerf} so coarse volume densities avoid early dead-ReLU collapse) on an NVIDIA GeForce RTX 5070 Ti GPU (PyTorch 2.11.0+cu128). Quantitative quality on held-out test views is measured via Peak Signal-to-Noise Ratio (PSNR), Structural Similarity Index (SSIM) \cite{1284395}, and Learned Perceptual Image Patch Similarity (LPIPS, AlexNet backbone) \cite{zhang2018unreasonableeffectivenessdeepfeatures}. Because every encoding variant is evaluated on the exact same held-out test camera viewpoints, we test statistical significance using paired two-sided Student's $t$-tests and non-parametric Wilcoxon signed-rank tests over the per-view metric differences relative to the dyadic baseline, reporting mean differences and 95\% confidence intervals.

@@ -1,0 +1,51 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: main.aux
+The style file: ieeenat_fullname.bst
+Database file #1: main.bib
+Warning--string name "july" is undefined
+--line 237 of file main.bib
+Warning--empty booktitle in Barron20225460
+Warning--empty booktitle in Yang20238254
+You've used 12 entries,
+            2708 wiz_defined-function locations,
+            749 strings with 8801 characters,
+and the built_in function-call counts, 7150 in all, are:
+= -- 576
+> -- 621
+< -- 2
++ -- 208
+- -- 195
+* -- 648
+:= -- 1113
+add.period$ -- 35
+call.type$ -- 12
+change.case$ -- 101
+chr.to.int$ -- 11
+cite$ -- 26
+duplicate$ -- 249
+empty$ -- 455
+format.name$ -- 207
+if$ -- 1469
+int.to.chr$ -- 2
+int.to.str$ -- 1
+missing$ -- 6
+newline$ -- 67
+num.names$ -- 48
+pop$ -- 219
+preamble$ -- 1
+purify$ -- 89
+quote$ -- 0
+skip$ -- 239
+stack$ -- 0
+substring$ -- 178
+swap$ -- 40
+text.length$ -- 2
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 132
+warning$ -- 2
+while$ -- 43
+width$ -- 0
+write$ -- 153
+(There were 3 warnings)

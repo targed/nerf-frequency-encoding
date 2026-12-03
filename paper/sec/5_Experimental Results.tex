@@ -1,0 +1,93 @@
+\section{Experimental Results}
+\label{sec:Experimental Results}
+
+\subsection{Dataset and Empirical Frequency Analysis}
+We evaluate our adaptive positional encoding on the synthetic Blender \textit{Lego} dataset from Mildenhall et al.~\cite{mildenhall2020nerfrepresentingscenesneural} at half resolution ($400\times 400$, white background compositing), comprising 100 training views, 100 validation views, and 25 subsampled held-out test views (\texttt{testskip=8}). Figure~\ref{fig:legoDatasetExample} shows representative training viewpoints of the bulldozer assembly, whose repeating studs, treads, and articulated joints span multiple spatial scales.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/lego_dataset_example.png}
+    \caption{Representative training views from the Blender \textit{Lego} dataset ($400\times 400$, composited onto white background).}
+    \label{fig:legoDatasetExample}
+\end{figure}
+
+Figure~\ref{fig:legoDatasetFrequencyContent} (top) plots the radially averaged 2D FFT magnitude spectrum across all 100 \textit{Lego} training images alongside a reference $1/f$ magnitude curve (corresponding to $1/f^2$ power decay \cite{Tolhurst1992229}). As predicted for structured scenes, energy falls off steeply with spatial frequency while exhibiting distinct curvature across mid-band scales where brick edges and studs dominate, followed by a sharper roll-off above $r \approx 100$ cycles/image.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/lego_frequency_spectrum.png}
+    \caption{Top: Mean radial 2D FFT magnitude spectrum of the 100 \textit{Lego} training images versus a reference $1/f$ slope. Bottom: Resulting $L=10$ positional encoding carriers under dyadic, scaled empirical, and unscaled empirical sampling.}
+    \label{fig:legoDatasetFrequencyContent}
+\end{figure}
+
+Applying inverse transform sampling over the empirical radial distribution yields the 10 carrier frequencies listed in Table~\ref{tab:optimalPositionEncodingFrequencies} and plotted in Fig.~\ref{fig:legoDatasetFrequencyContent} (bottom). Because low-frequency bins ($r=1$) account for a substantial fraction of total non-DC FFT magnitude, the first three uniform quantiles clamp onto $\omega_0=\omega_1=\omega_2=1.0$. Above $k=2$, however, the two empirical variants diverge cleanly: rescaling to $[1, 512]$ compresses bands $k=3\dots 8$ while still jumping to $191.99$ and $512.00$, whereas unscaled pixel radii remain concentrated between $1.63$ and $87.49$ cycles/image.
+
+\begin{table}[t]
+    \centering
+    \caption{Positional encoding carrier frequencies ($L=10$) computed from the 100 Blender \textit{Lego} training views.}
+    \label{tab:optimalPositionEncodingFrequencies}
+    \small
+    \begin{tabular}{rrrr}
+        \toprule
+        \textbf{Band $k$} & \textbf{Dyadic ($2^k$)} & \textbf{Empirical Scaled} & \textbf{Empirical Unscaled} \\
+        \midrule
+        0 & 1.00 & 1.00 & 1.00 \\
+        1 & 2.00 & 1.00 & 1.00 \\
+        2 & 4.00 & 1.00 & 1.00 \\
+        3 & 8.00 & 4.71 & 1.63 \\
+        4 & 16.00 & 11.38 & 2.76 \\
+        5 & 32.00 & 24.42 & 4.96 \\
+        6 & 64.00 & 48.43 & 9.03 \\
+        7 & 128.00 & 91.09 & 16.25 \\
+        8 & 256.00 & 191.99 & 33.33 \\
+        9 & 512.00 & 512.00 & 87.49 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Convergence Speed and Novel-View Quality}
+Each encoding was trained from scratch for 10,000 iterations with identical network architecture, ray sampling ($N_c=64$, $N_f=64$), learning rate schedule, and random seed (\texttt{seed=42}). Wall-clock training times on the RTX 5070 Ti GPU were comparable across all three runs ($483.7$\,s for dyadic, $500.4$\,s for scaled empirical, and $513.9$\,s for unscaled empirical), because changing fixed carrier multipliers alters neither parameter count nor FLOPs per MLP query.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/training_convergence.png}
+    \caption{Training convergence over 10,000 iterations on \textit{Lego} ($400\times 400$). Left: Held-out validation PSNR evaluated every 500 steps. Right: Total ray MSE loss (coarse + fine) on a logarithmic scale.}
+    \label{fig:legoDatasetTrainingSpeed}
+\end{figure*}
+
+Figure~\ref{fig:legoDatasetTrainingSpeed} shows that \textbf{Empirical FFT (Unscaled)} consistently achieves higher validation PSNR and lower ray MSE loss across training, particularly during early optimization (reaching $22.30$\,dB at iteration 1,000 versus $21.56$\,dB for dyadic, and $24.81$\,dB at iteration 2,500 versus $24.15$\,dB). By contrast, \textbf{Empirical FFT (Scaled)} trails the dyadic baseline slightly throughout training.
+
+Table~\ref{tab:modelPerformance} summarizes final quantitative performance across all 25 held-out test views, alongside paired two-sided Student's $t$-tests and Wilcoxon signed-rank tests comparing each empirical method against the dyadic baseline on identical test viewpoints. Unscaled empirical frequency sampling outperforms dyadic encoding on every metric: $+0.34$\,dB PSNR ($p = 8.1\times 10^{-10}$), $+0.0034$ SSIM ($p = 3.2\times 10^{-6}$), and $-0.0044$ LPIPS ($p = 3.3\times 10^{-4}$). Conversely, linearly stretching empirical frequencies across $[1, 512]$ degrades PSNR by $-0.33$\,dB ($p = 5.3\times 10^{-6}$), SSIM by $-0.0119$ ($p = 9.2\times 10^{-8}$), and LPIPS by $+0.0067$ ($p = 4.6\times 10^{-4}$). All differences are statistically significant well below $\alpha = 0.01$ under both parametric and non-parametric paired tests.
+
+\begin{table*}[t]
+    \centering
+    \caption{Quantitative comparison on 25 held-out Blender \textit{Lego} test views ($400\times 400$, 10k iterations, \texttt{seed=42}). Values report mean $\pm$ SD across views; $p$-values and 95\% confidence intervals (CIs) are from paired two-sided $t$-tests against the Dyadic baseline.}
+    \label{tab:modelPerformance}
+    \footnotesize
+    \setlength{\tabcolsep}{5pt}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Encoding Method} & \textbf{PSNR (dB) $\uparrow$} & \textbf{SSIM $\uparrow$} & \textbf{LPIPS $\downarrow$} & \textbf{Train Time} \\
+        \midrule
+        Dyadic Baseline ($2^k \in [1, 512]$) & $26.37 \pm 0.89$ & $0.8969 \pm 0.0093$ & $0.0799 \pm 0.0073$ & 483.7\,s \\
+        Empirical FFT Scaled ($[1, 512]$) & $26.04 \pm 0.87$ & $0.8851 \pm 0.0150$ & $0.0866 \pm 0.0078$ & 500.4\,s \\
+        Empirical FFT Unscaled ($[1, 87.5]$) & $\mathbf{26.71 \pm 0.90}$ & $\mathbf{0.9004 \pm 0.0110}$ & $\mathbf{0.0755 \pm 0.0061}$ & 513.9\,s \\
+        \midrule
+        \textbf{Paired Difference ($\Delta$ vs.\ Dyadic)} & \textbf{95\% CI ($p$-value)} & \textbf{95\% CI ($p$-value)} & \textbf{95\% CI ($p$-value)} & \\
+        \midrule
+        Empirical Scaled $-$ Dyadic & $[-0.45, -0.22]$ ($p=5.3\times 10^{-6}$) & $[-0.0151, -0.0086]$ ($p=9.2\times 10^{-8}$) & $[+0.0033, +0.0101]$ ($p=4.6\times 10^{-4}$) & --- \\
+        Empirical Unscaled $-$ Dyadic & $[+0.27, +0.41]$ ($p=8.1\times 10^{-10}$) & $[+0.0023, +0.0046]$ ($p=3.2\times 10^{-6}$) & $[-0.0066, -0.0022]$ ($p=3.3\times 10^{-4}$) & --- \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table*}
+
+Figure~\ref{fig:renderedImageOptimalEncoding} compares a representative held-out test view across all three encodings alongside per-pixel mean absolute error (MAE) heatmaps. All models recover clean silhouette geometry after 10,000 iterations, while the unscaled empirical model produces slightly lower edge and surface error ($\text{MAE}=0.0174$) around the bucket perforations and cab frame compared to dyadic ($\text{MAE}=0.0175$) and scaled empirical ($\text{MAE}=0.0185$).
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/rendered_comparison.png}
+    \caption{Qualitative comparison on a held-out \textit{Lego} test view (index 208, 10k iterations). Top row: Ground truth and predicted renders. Bottom row: Per-pixel mean absolute error (MAE) maps scaled to $[0, 0.25]$.}
+    \label{fig:renderedImageOptimalEncoding}
+\end{figure*}

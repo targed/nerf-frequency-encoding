@@ -1,0 +1,46 @@
+\section{Paper Summary and Related Work}
+\label{sec:summary}
+
+\subsection{Neural Radiance Fields (NeRF)}
+\textit{NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis} \cite{mildenhall2020nerfrepresentingscenesneural} represents a static 3D scene as a continuous 5D vector-valued function mapping a 3D spatial location $\mathbf{x} := [x, y, z]$ and a 2D viewing direction $\mathbf{d} := [\theta, \phi]$ to an emitted color $\mathbf{c} := [r, g, b]$ and volume density $\sigma$. This continuous mapping is parameterized by the weights of a coordinate-based multilayer perceptron (MLP). To render a pixel, a camera ray $\mathbf{r}(t) = \mathbf{o} + t\mathbf{d}$ is marched through the scene volume. The ray interval is partitioned into uniform bins from which stratified random samples are drawn, avoiding queries restricted to a fixed discrete voxel lattice. A hierarchical coarse-to-fine sampling pass then builds a piecewise-constant probability density function from the coarse network weights and concentrates $N_f$ additional samples in high-density regions near visible surfaces before integrating pixel color via numerical quadrature.
+
+As illustrated in Fig.~\ref{fig:nerf_architecture}, NeRF separates view-independent geometry from view-dependent appearance inside the MLP backbone. Eight fully connected ReLU layers of width 256 (with a skip connection concatenating the encoded input coordinates after layer 4) first predict the scalar volume density $\sigma$ solely as a function of $\mathbf{x}$, enforcing multiview geometric consistency. A 256-dimensional feature vector from the eighth layer is then concatenated with the encoded viewing direction and passed through a 128-unit layer and sigmoid output to predict RGB color $\mathbf{c}$, allowing the model to represent directional reflectance and specular highlights.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/nerf_mlp_architecture.png}
+    \caption{Coordinate MLP architecture implemented in \texttt{src/model.py}, following Mildenhall et al.~\cite{mildenhall2020nerfrepresentingscenesneural}. Volume density $\sigma$ depends only on encoded 3D position $\gamma(\mathbf{x})$, while emitted color $\mathbf{c}$ conditions on both learned spatial features and encoded viewing direction $\gamma(\mathbf{d})$.}
+    \label{fig:nerf_architecture}
+\end{figure*}
+
+Passing raw $(x,y,z)$ coordinates directly to the MLP leads to overly smooth reconstructions because deep networks exhibit spectral bias toward low-frequency functions \cite{rahaman2019spectralbiasneuralnetworks}. NeRF addresses this with a deterministic positional encoding applied independently to each normalized coordinate $p \in [-1, 1]$:
+\begin{equation}
+    \gamma(p) = \left[\sin(2^0\pi p), \cos(2^0\pi p), \ldots, \sin(2^{L-1}\pi p), \cos(2^{L-1}\pi p)\right].
+    \label{eq:posenc}
+\end{equation}
+Mildenhall et al.\ use $L=10$ for 3D position ($d_{\text{in}} = 63$ with identity coordinate concatenation) and $L=4$ for viewing direction ($d_{\text{dir}} = 27$). While this dyadic octave progression captures fine textures without explicit meshes, it fixes the carrier grid independently of the target scene's actual frequency spectrum.
+
+\subsection{Related Neural Rendering Approaches: NeRF vs.\ 3D Gaussian Splatting}
+Other volumetric and point-based representations address similar view-synthesis goals under different speed-memory trade-offs. Discrete voxel approaches such as Neural Volumes \cite{Lombardi_2019} predict an explicit 3D voxel grid via a neural decoder and warp it during ray marching, trading grid memory for spatial structure. Within the NeRF family, FreeNeRF \cite{Yang20238254} regularizes few-shot training by masking higher-frequency positional bands in early iterations, and Mip-NeRF \cite{barron2021mipnerfmultiscalerepresentationantialiasing} encodes integrated conical frustums to prevent multi-scale aliasing.
+
+More recently, 3D Gaussian Splatting (3DGS) \cite{Kerbl2023} shifted neural rendering from implicit coordinate networks to explicit unstructured 3D primitives. Table~\ref{tab:nerf_vs_3dgs} contrasts canonical NeRF \cite{mildenhall2020nerfrepresentingscenesneural} and 3DGS \cite{Kerbl2023} across architecture, detail representation, and computational cost. Where NeRF relies on global sinusoidal positional encoding $\gamma(p)$ to overcome MLP spectral bias across ~5 MB of shared weights, 3DGS initializes anisotropic 3D Gaussians (position $\boldsymbol{\mu}$, covariance $\Sigma = RSS^\top R^\top$, opacity $\alpha$, and Spherical Harmonics coefficients) from Structure-from-Motion (COLMAP) points and applies adaptive density control (cloning, splitting, and pruning) to place primitives locally at fine surface detail. By replacing stochastic ray marching with tile-based $16\times 16$ GPU rasterization and front-to-back $\alpha$-blending, 3DGS accelerates training from days to under an hour and reaches real-time frame rates (~134 FPS at 1080p on Mip-NeRF360 \cite{Barron20225460,Kerbl2023}), at the cost of large explicit \texttt{.ply} point-cloud storage ($\sim$734\,MB average), higher training VRAM requirements, and sensitivity to SfM initialization and depth-sorting popping artifacts. Our work examines the compact implicit NeRF paradigm directly, testing whether data-driven Fourier frequency selection can improve the efficiency of coordinate-based positional encoding without abandoning NeRF's lightweight parameterization.
+
+\begin{table*}[t]
+    \centering
+    \caption{Literature comparison between canonical NeRF \cite{mildenhall2020nerfrepresentingscenesneural} and 3D Gaussian Splatting \cite{Kerbl2023} based on primary reported benchmarks.}
+    \label{tab:nerf_vs_3dgs}
+    \small
+    \begin{tabular}{lp{5.5cm}p{5.8cm}}
+        \toprule
+        \textbf{Dimension} & \textbf{NeRF (Mildenhall et al., ECCV 2020)} & \textbf{3D Gaussian Splatting (Kerbl et al., SIGGRAPH 2023)} \\
+        \midrule
+        Scene Representation & Continuous implicit 5D MLP $F_\Theta: (\mathbf{x},\mathbf{d}) \to (\mathbf{c},\sigma)$ & Explicit anisotropic 3D Gaussians ($\boldsymbol{\mu}, \Sigma, \alpha$) + Spherical Harmonics \\
+        Rendering Pipeline & Stochastic ray marching + hierarchical quadrature (64 coarse + 128 fine samples/ray) & Differentiable $16\times 16$ tile rasterization + radix depth sort + $\alpha$-blending \\
+        High-Frequency Detail & Sinusoidal positional encoding $\gamma(p)$ ($L=10$ pos, $L=4$ dir) & Adaptive density control (clone/split/prune) + anisotropic covariance \\
+        Training Time & $\sim$1--2 days per scene (NVIDIA V100) & $\sim$6 min (7k iters) to $\sim$41.5 min (30k iters, RTX A6000) \\
+        Rendering Speed & $\sim$0.03 FPS ($800\times 800$, V100) & $\sim$134 FPS (1080p, Mip-NeRF360 avg, 30k model) \\
+        Memory / Storage & $\sim$5 MB MLP weights & $\sim$734 MB \texttt{.ply} point cloud (Mip-NeRF360 avg); 24 GB VRAM recommended \\
+        Reported Fidelity & 31.01 dB PSNR (Blender); 26.50 dB (LLFF) & 33.32 dB PSNR (Blender); 27.21 dB (Mip-NeRF360) \\
+        \bottomrule
+    \end{tabular}
+\end{table*}

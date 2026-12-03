@@ -1,0 +1,94 @@
+\begin{thebibliography}{12}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Barron et~al.(2021)Barron, Mildenhall, Tancik, Hedman, Martin-Brualla,
+  and Srinivasan]{barron2021mipnerfmultiscalerepresentationantialiasing}
+Jonathan~T. Barron, Ben Mildenhall, Matthew Tancik, Peter Hedman, Ricardo
+  Martin-Brualla, and Pratul~P. Srinivasan.
+\newblock Mip-nerf: A multiscale representation for anti-aliasing neural
+  radiance fields, 2021.
+
+\bibitem[Barron et~al.(2022)Barron, Mildenhall, Verbin, Srinivasan, and
+  Hedman]{Barron20225460}
+Jonathan~T. Barron, Ben Mildenhall, Dor Verbin, Pratul~P. Srinivasan, and Peter
+  Hedman.
+\newblock Mip-nerf 360: Unbounded anti-aliased neural radiance fields.
+\newblock pages 5460 -- 5469, 2022.
+\newblock Cited by: 2523; All Open Access; Green Open Access.
+
+\bibitem[Kerbl et~al.(2023)Kerbl, Kopanas, Leimkuehler, and
+  Drettakis]{Kerbl2023}
+Bernhard Kerbl, Georgios Kopanas, Thomas Leimkuehler, and George Drettakis.
+\newblock 3d gaussian splatting for real-time radiance field rendering.
+\newblock \emph{ACM Transactions on Graphics}, 42\penalty0 (4), 2023.
+\newblock Cited by: 7543; All Open Access; Green Open Access.
+
+\bibitem[Lombardi et~al.(2019)Lombardi, Simon, Saragih, Schwartz, Lehrmann, and
+  Sheikh]{Lombardi_2019}
+Stephen Lombardi, Tomas Simon, Jason Saragih, Gabriel Schwartz, Andreas
+  Lehrmann, and Yaser Sheikh.
+\newblock Neural volumes: learning dynamic renderable volumes from images.
+\newblock \emph{ACM Transactions on Graphics}, 38\penalty0 (4):\penalty0
+  1–14, 2019.
+
+\bibitem[Mildenhall et~al.(2020{\natexlab{a}})Mildenhall, Srinivasan, Tancik,
+  Barron, Ramamoorthi, and Ng]{bmild2020repo}
+Ben Mildenhall, Pratul~P. Srinivasan, Matthew Tancik, Jonathan~T. Barron, Ravi
+  Ramamoorthi, and Ren Ng.
+\newblock Nerf: Official tensorflow implementation.
+\newblock \url{https://github.com/bmild/nerf}, 2020{\natexlab{a}}.
+
+\bibitem[Mildenhall et~al.(2020{\natexlab{b}})Mildenhall, Srinivasan, Tancik,
+  Barron, Ramamoorthi, and Ng]{mildenhall2020nerfrepresentingscenesneural}
+Ben Mildenhall, Pratul~P. Srinivasan, Matthew Tancik, Jonathan~T. Barron, Ravi
+  Ramamoorthi, and Ren Ng.
+\newblock Nerf: Representing scenes as neural radiance fields for view
+  synthesis, 2020{\natexlab{b}}.
+
+\bibitem[Rahaman et~al.(2019)Rahaman, Baratin, Arpit, Draxler, Lin, Hamprecht,
+  Bengio, and Courville]{rahaman2019spectralbiasneuralnetworks}
+Nasim Rahaman, Aristide Baratin, Devansh Arpit, Felix Draxler, Min Lin, Fred~A.
+  Hamprecht, Yoshua Bengio, and Aaron Courville.
+\newblock On the spectral bias of neural networks, 2019.
+
+\bibitem[Tancik et~al.(2020)Tancik, Srinivasan, Mildenhall, Fridovich-Keil,
+  Raghavan, Singhal, Ramamoorthi, Barron, and
+  Ng]{tancik2020fourierfeaturesletnetworks}
+Matthew Tancik, Pratul~P. Srinivasan, Ben Mildenhall, Sara Fridovich-Keil,
+  Nithin Raghavan, Utkarsh Singhal, Ravi Ramamoorthi, Jonathan~T. Barron, and
+  Ren Ng.
+\newblock Fourier features let networks learn high frequency functions in low
+  dimensional domains, 2020.
+
+\bibitem[Tolhurst et~al.(1992)Tolhurst, Tadmor, and Chao]{Tolhurst1992229}
+D.J. Tolhurst, Y. Tadmor, and Tang Chao.
+\newblock Amplitude spectra of natural images.
+\newblock \emph{Ophthalmic and Physiological Optics}, 12\penalty0 (2):\penalty0
+  229 -- 232, 1992.
+\newblock Cited by: 300.
+
+\bibitem[Wang et~al.(2004)Wang, Bovik, Sheikh, and Simoncelli]{1284395}
+Zhou Wang, A.C. Bovik, H.R. Sheikh, and E.P. Simoncelli.
+\newblock Image quality assessment: from error visibility to structural
+  similarity.
+\newblock \emph{IEEE Transactions on Image Processing}, 13\penalty0
+  (4):\penalty0 600--612, 2004.
+
+\bibitem[Yang et~al.(2023)Yang, Pavone, and Wang]{Yang20238254}
+Jiawei Yang, Marco Pavone, and Yue Wang.
+\newblock Freenerf: Improving few-shot neural rendering with free frequency
+  regularization.
+\newblock pages 8254 -- 8263, 2023.
+\newblock Cited by: 430; All Open Access; Green Open Access.
+
+\bibitem[Zhang et~al.(2018)Zhang, Isola, Efros, Shechtman, and
+  Wang]{zhang2018unreasonableeffectivenessdeepfeatures}
+Richard Zhang, Phillip Isola, Alexei~A. Efros, Eli Shechtman, and Oliver Wang.
+\newblock The unreasonable effectiveness of deep features as a perceptual
+  metric, 2018.
+
+\end{thebibliography}

@@ -1,0 +1,16 @@
+\section{Discussion}
+\label{sec:Discussion}
+
+Our three-way ablation clarifies why naive spectral frequency resampling can either help or hurt NeRF convergence depending on how carrier scales are mapped. Two mechanisms explain the observed ranking (\textbf{Empirical Unscaled} $>$ \textbf{Dyadic} $>$ \textbf{Empirical Scaled}).
+
+First, matching empirical frequencies without range stretching provides denser mid-frequency coverage and an implicit high-frequency bandwidth cap. In the $400\times 400$ \textit{Lego} dataset, most spectral magnitude falls below $r \approx 90$ cycles/image (Fig.~\ref{fig:legoDatasetFrequencyContent}). Using the unscaled radial carriers $[1.0, \dots, 87.49]$ allocates six distinct bands across $[1.63, 33.33]$, giving the coordinate MLP denser sinusoidal features in the regime where scene contours and coarse-to-mid textures reside, while avoiding high-frequency carriers ($256, 512$) that exceed the effective detail resolved in a 10,000-step budget. This aligns closely with FreeNeRF \cite{Yang20238254}, which showed that restricting high-frequency positional encoding terms prevents early optimization noise.
+
+Second, linearly stretching CDF-sampled frequencies back to $[1, 512]$ combines the drawbacks of both approaches. Because linear magnitude inverse-sampling clamps bands $k=0,1,2$ identically to $1.0$, three of the ten carriers (18 out of 60 sinusoidal channels) become exact duplicates carrying zero additional spatial information. Stretching the remaining seven carriers to $512.0$ sacrifices intermediate coverage without recovering low-band diversity, explaining why \texttt{fft\_empirical} underperforms both \texttt{dyadic} and \texttt{fft\_unscaled} across PSNR, SSIM, and LPIPS.
+
+\textbf{Limitations and Experimental Observations.} Several caveats frame these findings:
+\begin{itemize}
+    \item \textbf{Redundant lowest bands:} Using magnitude $|F(r)|$ directly concentrates probability mass near $r=1$; sampling over log-magnitude $\log(1+|F(r)|)$ or deduplicating carrier bins would avoid wasting capacity on duplicate $\omega_k=1.0$ channels.
+    \item \textbf{Resolution dependence of unscaled radii:} Unscaled radial bins depend directly on image pixel dimensions ($r_{\max} \approx \sqrt{(H/2)^2 + (W/2)^2}$), whereas NeRF normalizes world coordinates to $[-1, 1]$. Normalizing frequencies relative to angular resolution or physical scene extent would make unscaled selection resolution-invariant.
+    \item \textbf{Coarse density initialization:} In preliminary runs with \texttt{raw\_noise\_std=0.0}, negative initial bias in \texttt{alpha\_linear} triggered a dead ReLU across all coarse ray samples, freezing the coarse MLP and capping validation PSNR near $25.15$\,dB. Enabling standard density regularization noise (\texttt{raw\_noise\_std=1.0}) resolved this and boosted all models by nearly $+2$\,dB.
+    \item \textbf{Training horizon and scene scope:} All experiments used 10,000 iterations on a single object-centric Blender scene (\textit{Lego}) at $400\times 400$ resolution. At full 200,000-iteration schedules or on scenes with ultra-fine micro-textures, higher bands ($128$--$512$) may become more beneficial for final sub-pixel sharpness.
+\end{itemize}
